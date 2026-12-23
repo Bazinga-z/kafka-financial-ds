@@ -1,0 +1,29 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: kafka-create-topics
+spec:
+  template:
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: create-topics
+          image: docker.arvancloud.ir/apache/kafka:3.8.0
+          command:
+            - /bin/sh
+            - -c
+            - |
+              set -e
+              for i in $(seq 1 40); do
+                BROKERS=$(/opt/kafka/bin/kafka-metadata-quorum.sh --bootstrap-server kafka-0.kafka-headless:9092 describe --status 2>/dev/null || true)
+                if /opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server kafka-0.kafka-headless:9092 >/dev/null 2>&1 \
+                  && /opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server kafka-1.kafka-headless:9092 >/dev/null 2>&1 \
+                  && /opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server kafka-2.kafka-headless:9092 >/dev/null 2>&1; then
+                  break
+                fi
+                sleep 3
+              done
+              /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka-0.kafka-headless:9092 \
+                --create --if-not-exists --topic financial-transactions --partitions 3 --replication-factor 3
+              /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka-0.kafka-headless:9092 \
+                --create --if-not-exists --topic financial-transactions-dlq --partitions 3 --replication-factor 3
